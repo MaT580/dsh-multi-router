@@ -1,0 +1,31 @@
+# dependencies and caches
+node_modules/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+coverage/
+.nyc_output/
+
+# local secrets and state
+.env
+.env.*
+!.env.example
+.dsh/
+*.local.json
+_*.tmp
+.broken-*
+*.broken-*
+*.bak
+*.bak-*
+
+# local development tools and scratch artifacts
+tools/
+_tmp*/
+*.log
+
+# editors and OS files
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="dmr-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4f46e5"/>
+      <stop offset="1" stop-color="#0ea5e9"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#dmr-bg)"/>
+  <g fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity=".92">
+    <path d="M18 32h13"/>
+    <path d="M36 32l12-11"/>
+    <path d="M36 32l12 11"/>
+  </g>
+  <circle cx="15" cy="32" r="5" fill="#ffffff"/>
+  <circle cx="36" cy="32" r="6" fill="#ffffff"/>
+  <circle cx="49" cy="20" r="5" fill="#ffffff"/>
+  <circle cx="49" cy="44" r="5" fill="#ffffff"/>
+  <circle cx="36" cy="32" r="2.2" fill="#4f46e5"/>
+</svg>

@@ -1,0 +1,188 @@
+{
+  "version": 1,
+  "note": "示例配置：模型 id、质量/延迟/成本、额度账均为占位数据，请替换成你所在平台实际可用的模型与额度。",
+  "models": [
+    {
+      "id": "fast-chat",
+      "name": "Fast Chat",
+      "provider": "host",
+      "model": "fast-chat",
+      "enabled": true,
+      "available": true,
+      "stream": true,
+      "quality": 82,
+      "latencyMs": 650,
+      "costIn": 0.4,
+      "costOut": 1.6,
+      "contextWindow": 128000,
+      "maxOutput": 8192,
+      "capabilities": ["coding", "simple", "tools", "summary", "data"],
+      "timeoutMs": 60000,
+      "firstTokenTimeoutMs": 30000
+    },
+    {
+      "id": "balanced-pro",
+      "name": "Balanced Pro",
+      "provider": "host",
+      "model": "balanced-pro",
+      "enabled": true,
+      "available": true,
+      "stream": true,
+      "quality": 90,
+      "latencyMs": 1400,
+      "costIn": 1.2,
+      "costOut": 4.8,
+      "contextWindow": 200000,
+      "maxOutput": 16384,
+      "capabilities": ["coding", "reasoning", "data", "tools", "summary", "review"],
+      "timeoutMs": 90000,
+      "firstTokenTimeoutMs": 45000
+    },
+    {
+      "id": "deep-reasoner",
+      "name": "Deep Reasoner",
+      "provider": "host",
+      "model": "deep-reasoner",
+      "enabled": true,
+      "available": true,
+      "stream": true,
+      "quality": 96,
+      "latencyMs": 3200,
+      "costIn": 4,
+      "costOut": 16,
+      "contextWindow": 200000,
+      "maxOutput": 32768,
+      "capabilities": ["reasoning", "review", "long-context", "coding"],
+      "timeoutMs": 120000,
+      "firstTokenTimeoutMs": 120000
+    },
+    {
+      "id": "frontend-specialist",
+      "name": "Frontend Specialist",
+      "provider": "host",
+      "model": "frontend-specialist",
+      "enabled": true,
+      "available": true,
+      "stream": true,
+      "quality": 92,
+      "latencyMs": 1100,
+      "costIn": 1,
+      "costOut": 4,
+      "contextWindow": 128000,
+      "maxOutput": 8192,
+      "capabilities": ["frontend", "ui", "coding", "simple"],
+      "timeoutMs": 60000,
+      "firstTokenTimeoutMs": 30000
+    },
+    {
+      "id": "catalog-only-vision",
+      "name": "Catalog-only Vision",
+      "provider": "host",
+      "model": "catalog-only-vision",
+      "enabled": true,
+      "available": true,
+      "stream": true,
+      "quality": 93,
+      "latencyMs": 1800,
+      "costIn": 2,
+      "costOut": 8,
+      "contextWindow": 128000,
+      "maxOutput": 8192,
+      "capabilities": ["vision", "reasoning", "review"],
+      "catalogOnly": true,
+      "timeoutMs": 90000,
+      "firstTokenTimeoutMs": 45000
+    }
+  ],
+  "orchestrator": {
+    "enabled": true,
+    "strict_policy": false,
+    "demote_penalty": 0.15,
+    "task_classes": {
+      "short": {
+        "weights": { "quality": 0.35, "latency": 0.45, "cost": 0.2 },
+        "prefer": ["fast-chat", "frontend-specialist", "balanced-pro"],
+        "force_stream": false
+      },
+      "reasoning": {
+        "weights": { "quality": 0.9, "latency": 0.05, "cost": 0.05 },
+        "prefer": ["deep-reasoner", "balanced-pro", "fast-chat"],
+        "force_stream": true
+      },
+      "frontend": {
+        "weights": { "quality": 0.7, "latency": 0.15, "cost": 0.15 },
+        "prefer": ["frontend-specialist", "balanced-pro", "fast-chat"],
+        "force_stream": false
+      },
+      "retrieval": {
+        "weights": { "quality": 0.7, "latency": 0.15, "cost": 0.15 },
+        "prefer": ["balanced-pro", "fast-chat", "deep-reasoner"],
+        "force_stream": false
+      },
+      "vision": {
+        "weights": { "quality": 0.8, "latency": 0.1, "cost": 0.1 },
+        "prefer": ["catalog-only-vision", "balanced-pro"],
+        "force_stream": false
+      }
+    },
+    "manifest_order": [],
+    "scaling": {
+      "start": 2,
+      "growth": 2,
+      "max_cap": 16,
+      "hard_cap_ratio": 0.3,
+      "pass_rate": 0.8,
+      "fail_rate": 0.3,
+      "low_quota_ratio": 0.2,
+      "wall_clock_gain_threshold": 1
+    },
+    "ledger": [
+      {
+        "id": "fast-chat-credit",
+        "label": "Fast Chat 额度",
+        "apiLabel": "host",
+        "kind": "tokens",
+        "remaining": 6000000,
+        "initial": 10000000,
+        "expires": "2027-01-31",
+        "note": "示例数据，请替换"
+      },
+      {
+        "id": "balanced-pro-credit",
+        "label": "Balanced Pro 额度",
+        "apiLabel": "host",
+        "kind": "cny",
+        "remaining": 42,
+        "initial": 100,
+        "expires": "2027-03-31",
+        "note": "示例数据，请替换"
+      }
+    ],
+    "capability_matrix": {},
+    "context_budget": {
+      "max_subtask_input_tokens": 6000
+    },
+    "fallback": {
+      "enabled": true,
+      "reasoning_stream": true,
+      "reasoning_first_token_timeout_ms": 120000,
+      "default_first_token_timeout_ms": 30000,
+      "timeout_ms": 60000,
+      "backoff_429_ms": 2000,
+      "stream_reconnect_attempts": 1,
+      "demote_after_consecutive_failures": 2
+    },
+    "feedback": {
+      "enabled": true,
+      "ema_alpha": 0.3
+    },
+    "arbitration": {
+      "require_evidence": true,
+      "evidence_first": true
+    },
+    "cost_guard": true,
+    "dispatch_template": "task_id: {{task_id}}\ntask_class: {{task_class}}\nassigned_model: {{assigned_model}}\nfallback_chain: [{{fallback_chain}}]\ncontext_budget: {{context_budget}}\nfirst_token_timeout_s: {{first_token_timeout_s}}\nobjective: {{objective}}\ncontext_summary: |\n  {{context_summary}}\nacceptance_criteria:\n  - {{acceptance_criteria}}\ndeliverable_format: 结论 + 证据 + 置信度（按回执模板）",
+    "receipt_template": "task_id: {{task_id}}\nmodel_used: {{assigned_model}}\nstatus: done | partial | failed\nsummary: {{summary}}\nevidence:\n  - {{evidence}}\nconfidence: high | medium | low\ntokens_in: 0\ntokens_out: 0\ntruncated: false\nrisks: []\nopen_questions: []\nerror_kind: null"
+  },
+  "feedback_file": "feedback.json"
+}
