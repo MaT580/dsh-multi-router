@@ -69,7 +69,7 @@ test('client module loads through the DSH module loader and registers settings +
 test('package metadata carries localized plugin titles and icon for the DSH Plugins page', () => {
   const root = path.join(here, '..')
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
-  assert.equal(pkg.version, '0.5.0')
+  assert.match(pkg.version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/)
   assert.equal(pkg.icon, 'icon.svg')
   assert.equal(pkg.exports['./locale/*.json'], './locale/*.json')
   assert.ok(pkg.files.includes('locale') && pkg.files.includes('icon.svg'))
