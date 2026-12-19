@@ -1,0 +1,7 @@
+# dsh-multi-router — DSH 多模型路由与协同插件
+# 作为 bundle 包：profile package.json 的 dsh.profile.bundles 加入本包名即生效；
+# 也可以在 profile 的 cordis.patch.yml 里手动 insert 本行（name 解析自 profile node_modules）。
+- insert:
+    - id: dsh-multi-router
+      name: 'dsh-multi-router'
+      config: {}

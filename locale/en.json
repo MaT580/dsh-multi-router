@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Multi-Model Router & Collaboration",
+    "description": "Probe which models each configured API can actually call, then route tasks by task type, weights, rules, and agent overrides with duplicate models labeled by API. Includes subagent multi-model orchestration (task-class dispatch, quota ledger, capability matrix, scaling advice, dispatch/receipt templates, audit), multi-model collaboration, stall escalation, failover, usage/cost stats, and an in-plugin configuration panel."
+  }
+}
