@@ -1,0 +1,8 @@
+# local caches and backups
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+**/*.bak
+**/*.bak-*
+*.log
+_tmp*/
