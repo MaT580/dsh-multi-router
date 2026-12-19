@@ -1,6 +1,6 @@
 {
   "name": "dsh-multi-router",
-  "version": "0.5.0",
+  "version": "0.5.10",
   "description": "DeepSeek Harness 多模型路由与协同插件：按任务类型、权重、规则和 Agent 覆盖动态选择模型，支持 API 可调用模型探测与多接口标注、子智能体多模型编排（任务类派单、额度账、能力矩阵、扩缩建议、派单/回执模板与审核）、调用策略库、停滞协同换将、故障转移、用量成本统计，并可在 DSH 插件页直接调整全部参数。",
   "icon": "icon.svg",
   "type": "module",
@@ -23,8 +23,17 @@
     "icon.svg",
     "cordis.patch.yml",
     "README.md",
-    "skills"
+    "skills",
+    "dist"
   ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MaT580/dsh-multi-router.git"
+  },
+  "homepage": "https://github.com/MaT580/dsh-multi-router#readme",
+  "bugs": {
+    "url": "https://github.com/MaT580/dsh-multi-router/issues"
+  },
   "keywords": [
     "dsh",
     "dsh-plugin",
