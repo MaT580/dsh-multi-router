@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { RouterEngine } from '../lib/router.js'
 import { normalizeConfig } from '../lib/config.js'
 import { TASK_TYPES } from '../lib/constants.js'
+import { PLUGIN_VERSION } from '../lib/runtime.js'
 import { makeCtx, makeTmpDir } from './helpers.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -70,6 +71,7 @@ test('package metadata carries localized plugin titles and icon for the DSH Plug
   const root = path.join(here, '..')
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
   assert.match(pkg.version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/)
+  assert.equal(PLUGIN_VERSION, pkg.version, 'runtime version must stay in sync with package.json')
   assert.equal(pkg.icon, 'icon.svg')
   assert.equal(pkg.exports['./locale/*.json'], './locale/*.json')
   assert.ok(pkg.files.includes('locale') && pkg.files.includes('icon.svg'))
@@ -127,6 +129,7 @@ test('all client tabs render with a realistic state snapshot', () => {
   assert.ok(keysJson.includes('API 密钥（改一次，主智能体与子智能体全部生效）'))
   assert.ok(keysJson.includes('DASHSCOPE_API_KEY'))
   assert.ok(keysJson.includes('更换密钥'))
+  assert.ok(clientSource.includes("type: 'password'"), 'key input must be masked')
   // Advanced sections stay reachable, but folded.
   assert.ok(JSON.stringify(exports.__tabs.RoutingTab({ data: state, post, busy: '' })).includes('任务链排序（高级）'))
   assert.ok(JSON.stringify(exports.__tabs.AgentsTab({ data: state, post, busy: '' })).includes('子智能体编排（高级）'))
