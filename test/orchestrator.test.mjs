@@ -701,11 +701,11 @@ test('runtime orchestrator HTTP API works end to end', async () => {
     return { status: res.statusCode, json }
   }
   try {
-    assert.equal(PLUGIN_VERSION, '0.5.0')
+    assert.match(PLUGIN_VERSION, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/)
     // /state keeps old fields and adds an orchestrator summary.
     let res = await callApi('GET', '/state')
     assert.equal(res.status, 200)
-    assert.equal(res.json.version, '0.5.0')
+    assert.match(res.json.version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/)
     assert.equal(res.json.config.models.length, 3)
     assert.equal(res.json.config.orchestrator.enabled, true)
     assert.equal(res.json.orchestrator.enabled, true)

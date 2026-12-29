@@ -8,7 +8,7 @@
 
 | 组成 | 形态 | 负责 |
 | --- | --- | --- |
-| **dsh-multi-router**（插件 v0.5.10） | DSH 插件，Node.js ≥ 22.19，104 项测试 | 运行时路由、失败换将、用量成本统计、9 页签桌面面板与 CLI |
+| **dsh-multi-router**（插件 v0.5.11） | DSH 插件，Node.js ≥ 22.19，104 项测试 | 运行时路由、失败换将、用量成本统计、4 页签桌面面板与 CLI |
 | **dsh-multi-router**（skill） | 离线 Agent Skill 包，Python 3.9+ 标准库、7 个文件、19 项测试 | 五条原则、派单/回执约定、离线规划器、额度账、扩缩建议与 A–E 审核 |
 
 两部分**可独立使用、互不依赖**：插件负责「运行时接管」，skill 负责「策略、约定与离线编排」；两者配合即构成一套完整的低成本多智能体开发流程。
@@ -43,7 +43,7 @@
 │  classify（9 类）→ RouterEngine 四级决策 → OpenAI 兼容适配器转发                │
 │  Orchestrator：任务类派单 · EMA 反馈 · 额度账 · 扩缩建议 · A–E 审核            │
 │  失败降级 → stall 换将 → budget 降级 → stats 统计 → decisions.jsonl            │
-│  Web 设置面板（9 页签）· CLI · provider 路由 dsh-multi-router/<模型 id>        │
+│  Web 设置面板（4 页签）· CLI · provider 路由 dsh-multi-router/<模型 id>        │
 └──────────────────────────────────────────────────────────────────────────────┘
                                ▲ 读 config.json ／ 写日志与统计
 ┌─ 宿主层：DSH「子智能体」设置（固定上限）─────────────────────────────────────┐
@@ -69,7 +69,7 @@
 | API 可调用模型探测 | 枚举已配置接口 → 列模型 → 发最小请求验证可调用性 → 去重并标注 `模型名（API）`；`catalogOnly` 模型只用于显式选择，不参与自动评分 |
 | 成本与预算 | 成本按 `(input·costIn + cacheRead·costIn·0.1 + output·costOut) / 1e6` 估算；会话/回合 token 预算可 `warn` 或 `downgrade` 到省钱模型 |
 | 可观测 | 决策日志 `decisions.jsonl`、统计 `stats.json`、反馈 `feedback.json`、健康 `health.json`、探测目录 `api-catalog.json` |
-| 桌面面板 | 9 个页签：模型管理 / 权重与评分 / 任务链排序 / 子智能体策略 / Agent 覆盖 / 路由规则 / 协同与容错 / 监控与日志 / 子智能体编排；改完立即生效 |
+| 桌面面板 | 4 个一级页签：模型与密钥 / 路由策略 / 子智能体 / 运行监控；任务链排序、权重与评分、Agent 覆盖、子智能体编排、协同与容错默认折叠为「高级」；「模型与密钥」顶部集中管理 API 密钥，按 `apiKeyRef` 改一次即对主/子智能体生效；改完立即生效 |
 | CLI | `dsh-multi-router status \| models \| weights \| preset \| use \| clear \| enable \| disable \| logs \| path` |
 
 ### 一次请求的路由优先级
@@ -123,11 +123,11 @@ python3 -m unittest discover -s scripts -p "test_*.py" -v   # 19 tests
 
 1. 将本仓库放到 DSH 的 `local-plugins/`（或任意稳定路径），作为本地包加入 `desktop` profile
 2. 在 `~/.dsh/profiles/desktop/package.json` 的 `dependencies` 与 `dsh.profile.bundles` 写入该包，`node_modules/<包名>` 指向插件目录（Junction 或软链接）
-3. 重启 DSH：侧栏「插件 → 已安装」会出现「多模型路由与协同」卡片，点开即 9 页签面板；也可从「设置 → 多模型路由」进入
+3. 重启 DSH：侧栏「插件 → 已安装」会出现「多模型路由与协同」卡片，点开即 4 页签面板；也可从「设置 → 多模型路由」进入
 4. 配置与数据在 `~/.dsh/multi-router/`（`config.json` 缺失字段自动补默认值；热加载，面板/CLI 改完即生效）
 5. 跑测试：`node --test test/*.test.mjs`（104 项）
 
-> 本仓库尚未发布到 npm，当前以本地 link 包方式安装，上面的步骤即完整安装流程。
+> 插件已发布 npm（`dsh-multi-router`）：也可以把它写进 `~/.dsh/profiles/desktop/package.json` 的 `dependencies` 并加入 `dsh.profile.bundles`，或在 profile 目录执行 `npm install dsh-multi-router` 后重启 DSH。
 
 插件**不修改 DSH 核心代码**，只使用官方扩展点：`ctx.llm.registerAdapter`、`agent/pre-step`、`agent/request`、`agent/request-error`、`session/event`、`webServer`、`settings.section`、`plugins.bundle.config`。
 
@@ -192,7 +192,7 @@ dsh-multi-router/
 ├── README.md
 ├── LICENSE
 ├── index.js                 # 宿主入口
-├── client.js                # 9 页签浏览器面板
+├── client.js                # 4 页签浏览器面板（高级项折叠）
 ├── cli.js / lib/cli.js      # 命令行
 ├── cordis.patch.yml         # bundle 挂载声明
 ├── locale/                  # 插件列表展示元数据
@@ -218,14 +218,15 @@ dsh-multi-router/
 
 ## 现状
 
-- 插件 v0.5.10，104/104 测试通过
+- 插件 v0.5.11，104/104 测试通过
 - skill 包 7 个文件，19/19 unittest 通过，`router.py demo` 全流程通过
 - 插件已内置编排器的 `audit` 与 `scaling` 能力（含 HTTP 端点）
-- 插件尚未发布 npm，仅支持本地 link 安装
+- 插件已发布 npm（`dsh-multi-router`），支持 npm 安装与本地 link 两种方式
 - 跨平台：skill 仅在 Windows + Python 3.13.2 实测；macOS/Linux 由 CI 覆盖（推送后生效）；第三方 Agent 平台加载未逐一验证
 
 ## Roadmap
 
+- [x] v0.5.11：界面收敛为 4 页签（高级项默认折叠）、顶部集中式 API 密钥管理（一次写入 DSH credentials，主/子智能体即时生效）；修复内置模型 provider 不能填 `dsh-multi-router`、GLM 官方接口应选「OpenAI 兼容官方接口」并填 baseUrl 与密钥引用
 - [x] v0.5.10：内置子智能体多模型编排（任务类派单、EMA 反馈、额度账、扩缩建议、A–E 审核）与 9 页签面板，附带可移植 Agent Skill 包
 - [ ] 从各 provider 自动读取剩余额度并写入额度账
 - [ ] 同题实测矩阵一键跑分，自动回填能力清单

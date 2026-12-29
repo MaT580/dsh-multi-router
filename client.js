@@ -23,7 +23,11 @@ window.__ModuleLoader__.load({
       quality: '质量优先级', speed: '速度优先级', cost: '成本优先级', context: '长上下文', specialty: '专项能力',
     };
     const FALLBACK_CODES = ['RATE_LIMIT', 'TIMEOUT', 'TRANSPORT', 'SERVER', 'EMPTY_RESPONSE', 'QUOTA', 'AUTH', 'MISSING_CREDENTIAL'];
-    const KIND_OPTIONS = [['builtin', '内置模型（DSH 现有 provider）'], ['openai', 'OpenAI 兼容接口（插件自建路由）']];
+    const KIND_OPTIONS = [['builtin', '内置模型（沿用 DSH 已配置的 provider）'], ['openai', 'OpenAI 兼容官方接口（填端点 + 密钥引用）']];
+    const KIND_HINTS = {
+      builtin: '沿用 DSH 已有 provider（如 deepseek-official）与上游模型 id。不要把 provider 填成 dsh-multi-router —— 那是插件自己的路由名，会被当成「找不到模型」。像 GLM 这样的厂商官方接口，请选「OpenAI 兼容官方接口」。',
+      openai: '插件直连 OpenAI 兼容端点。智谱官方填 https://open.bigmodel.cn/api/paas/v4；密钥只按 apiKeyRef 从 DSH credentials 读取，主智能体与子智能体共用同一份。',
+    };
     const BUILTIN_TASK_CLASSES = ['short', 'reasoning', 'frontend', 'retrieval'];
     const TASK_CLASS_HINTS = {
       short: '短任务 / 摘要 / 快问快答',
@@ -32,6 +36,7 @@ window.__ModuleLoader__.load({
       retrieval: '检索 / 资料 / 引用',
     };
     const SCALING_ACTION_LABELS = { expand: '扩容', hold: '保持', shrink: '缩容' };
+    const PANEL_TABS = [['models', '模型与密钥'], ['routing', '路由策略'], ['agents', '子智能体'], ['monitor', '运行监控']];
 
     const CSS = `
 .dmr-page{display:flex;flex-direction:column;gap:12px;max-width:1180px;color:var(--dsw-alias-label-primary);font-size:13px;line-height:1.55}
@@ -96,6 +101,15 @@ select.dmr-input{min-height:28px}
 .dmr-stat-label{font-size:11px;color:var(--dsw-alias-label-tertiary)}
 .dmr-stat-value{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
 .dmr-form-box{border:1px dashed var(--dsw-alias-brand-primary);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.dmr-fold{border:1px solid var(--dsw-alias-border-l2);border-radius:12px;background:var(--dsw-alias-bg-layer-3);overflow:hidden}
+.dmr-fold>summary{cursor:pointer;padding:10px 14px;font-size:13px;font-weight:600;list-style:none;display:flex;align-items:center;gap:8px;user-select:none}
+.dmr-fold>summary::-webkit-details-marker{display:none}
+.dmr-fold>summary::before{content:'▸';font-size:11px;color:var(--dsw-alias-label-tertiary)}
+.dmr-fold[open]>summary::before{content:'▾'}
+.dmr-fold-body{padding:0 12px 12px}
+.dmr-key-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;padding:8px 10px;background:var(--dsw-alias-bg-layer-2)}
+.dmr-key-row-main{flex:1;min-width:200px}
+.dmr-key-input{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:1;min-width:240px}
 `;
 
     function Btn(props) {
@@ -317,6 +331,56 @@ select.dmr-input{min-height:28px}
       return [draft, setDraft];
     }
 
+    function Fold({ title, open, children }) {
+      return h('details', { className: 'dmr-fold', open: open ? true : undefined },
+        h('summary', null, title),
+        h('div', { className: 'dmr-fold-body' }, children));
+    }
+
+    /* ------------------------------------------------ Secret manager */
+    function SecretManager({ data, post, busy }) {
+      const allModels = (data.config && data.config.models) || [];
+      const secrets = data.secrets || {};
+      const groups = useMemo(() => {
+        const map = new Map();
+        for (const m of allModels) {
+          if (!m || m.kind !== 'openai' || !m.apiKeyRef) continue;
+          if (!map.has(m.apiKeyRef)) map.set(m.apiKeyRef, { ref: m.apiKeyRef, total: 0, manual: [] });
+          const g = map.get(m.apiKeyRef);
+          g.total += 1;
+          if (!m.catalogOnly) g.manual.push(m.name || m.id);
+        }
+        return Array.from(map.values());
+      }, [allModels]);
+      const [editing, setEditing] = useState('');
+      const [draft, setDraft] = useState('');
+      const save = async ref => {
+        if (!draft.trim()) return;
+        const res = await post('/secret', { ref, value: draft.trim() }, '密钥已更新：' + ref + '，引用它的模型与子智能体立即生效');
+        if (res) { setEditing(''); setDraft(''); }
+      };
+      return h('div', { className: 'dmr-stack' },
+        h(Card, { title: 'API 密钥（改一次，主智能体与子智能体全部生效）', right: h('span', { className: 'dmr-dim' }, '仅写入 DSH credentials，不进入仓库') },
+          h('div', { className: 'dmr-hint' }, '密钥按引用名（apiKeyRef）统一保存。同一个引用被哪些模型使用，改这一处就全部更新；子智能体与主智能体读取的是同一份凭据。'),
+          groups.length === 0 ? h('div', { className: 'dmr-dim' }, '当前没有使用密钥的 OpenAI 兼容模型。') : null,
+          groups.map(g => {
+            const info = secrets[g.ref] || {};
+            const used = g.manual.length
+              ? g.manual.slice(0, 4).join('、') + (g.manual.length > 4 ? ' 等' : '')
+              : '自动发现的模型';
+            return h('div', { key: g.ref, className: 'dmr-key-row' },
+              h('div', { className: 'dmr-key-row-main' },
+                h('div', { className: 'dmr-mono dmr-strong' }, g.ref),
+                h('div', { className: 'dmr-dim' }, '用于 ' + used + ' · 共 ' + g.total + ' 个模型' + (info.configured ? ' · 已配置' : ' · 未配置'))),
+              editing === g.ref
+                ? h('div', { className: 'dmr-key-input' },
+                    h(TextInput, { type: 'password', value: draft, placeholder: '粘贴新的密钥值（不回显）', onChange: v => setDraft(v) }),
+                    h(Btn, { kind: 'primary', onClick: () => save(g.ref), disabled: Boolean(busy) }, '保存'),
+                    h(Btn, { onClick: () => { setEditing(''); setDraft(''); } }, '取消'))
+                : h(Btn, { onClick: () => { setEditing(g.ref); setDraft(''); }, disabled: Boolean(busy) }, '更换密钥'));
+          })));
+    }
+
     /* ------------------------------------------------ Models tab */
     function ModelsTab({ data, post, busy, reload }) {
       const allModels = data.config.models || [];
@@ -426,6 +490,7 @@ select.dmr-input{min-height:28px}
           payload.provider = form.provider.trim();
           payload.model = form.model.trim() || id;
           if (!payload.provider) { setFormError('内置模型需要填写 provider，例如 deepseek-official'); return; }
+          if (payload.provider === 'dsh-multi-router') { setFormError('内置模型的 provider 不能是 dsh-multi-router（插件自身路由名）。要接官方 API，请把类型改为「OpenAI 兼容官方接口」并填 baseUrl 与密钥引用。'); return; }
         } else {
           payload.upstreamModel = form.upstreamModel.trim() || id;
           payload.baseUrl = form.baseUrl.trim();
@@ -454,8 +519,9 @@ select.dmr-input{min-height:28px}
       const jobRunning = Boolean(activeJob && activeJob.running);
       const progress = activeJob && activeJob.total ? (' ' + activeJob.done + '/' + activeJob.total) : '';
       return h('div', { className: 'dmr-stack' },
-        h(Card, {
-          title: 'API 可调用模型（先探测，再整理名单）',
+        h(Fold, { title: '高级：API 可调用模型探测', open: false },
+          h(Card, {
+            title: 'API 可调用模型（先探测，再整理名单）',
           right: h('div', { className: 'dmr-actions' },
             h('span', { className: 'dmr-dim' }, catalogInfo.generatedAt ? ('最近探测 ' + formatTime(new Date(catalogInfo.generatedAt).getTime())) : '尚未探测'),
             h(Btn, { onClick: refreshCatalog, disabled: Boolean(busy) || catalogBusy || jobRunning }, (catalogBusy || jobRunning) ? ('探测中' + progress + '…') : '刷新 API 可用模型')),
@@ -484,29 +550,30 @@ select.dmr-input{min-height:28px}
                 h('span', { className: 'dmr-strong' }, api.label || api.id),
                 h('span', { className: 'dmr-mono dmr-dim' }, api.baseUrl || api.provider || '')),
               h('span', { className: 'dmr-dim' }, '列出 ' + (api.listedCount == null ? '-' : api.listedCount) + ' · 可调用 ' + (api.callableCount == null ? '-' : api.callableCount) + ' · 不可调用 ' + (api.failedCount == null ? '-' : api.failedCount) + (api.skippedNonChat ? (' · 非聊天模型 ' + api.skippedNonChat) : ''))),
-            api.error ? h('div', { className: 'dmr-hint' }, '提示：' + api.error) : null))),
+            api.error ? h('div', { className: 'dmr-hint' }, '提示：' + api.error) : null)))),
         h(Card, { title: '模型注册表', right: h('span', { className: 'dmr-dim' }, '内置模型沿用 DSH provider；OpenAI 兼容模型由插件适配器直连；自动发现条目在「API 可调用模型」中管理') },
           h('div', { className: 'dmr-table-wrap' },
             h('table', { className: 'dmr-table' },
-              h('thead', null, h('tr', null, ['启用', '模型', '实际路由', '评分', '成本(¥/1M)', '能力标签', '健康', '操作'].map(t => h('th', { key: t }, t)))),
+              h('thead', null, h('tr', null, ['启用', '模型', '实际路由', '健康', '操作'].map(t => h('th', { key: t }, t)))),
               h('tbody', null, models.map(m => {
                 const hh = health[m.id];
                 const sec = secrets[m.apiKeyRef];
+                const fixed = m.kind === 'builtin' && m.provider === 'dsh-multi-router';
                 return h('tr', { key: m.id },
                   h('td', null, h('input', { type: 'checkbox', checked: m.enabled !== false, disabled: Boolean(busy), onChange: e => toggle(m, e.target.checked) })),
                   h('td', null,
                     h('div', { className: 'dmr-strong' }, modelLabel(m, labels)),
                     h('div', { className: 'dmr-mono dmr-dim' }, m.id),
+                    h('div', { className: 'dmr-dim' }, '质量 ' + m.quality + ' · 成本 ¥' + m.costIn + '/' + m.costOut + ' · 评分基线延迟 ' + m.latencyMs + 'ms'),
+                    (m.capabilities || []).map(c => h('span', { key: c, className: 'dmr-tag' }, c)),
                     m.notes ? h('div', { className: 'dmr-hint' }, m.notes) : null),
                   h('td', null,
                     h('div', { className: 'dmr-mono' }, m.kind === 'openai' ? ('openai: ' + (m.upstreamModel || m.id)) : (m.provider + '/' + m.model)),
                     m.kind === 'openai' ? h('div', { className: 'dmr-mono dmr-dim' }, m.baseUrl || '') : null,
-                    m.kind === 'openai' ? h('div', { className: 'dmr-dim' }, '密钥 ' + (m.apiKeyRef || '未设置') + '：' + (sec && sec.configured ? '已配置' : '未配置')) : null),
-                  h('td', null, '质量 ' + m.quality, h('div', { className: 'dmr-dim' }, '延迟 ' + m.latencyMs + 'ms')),
-                  h('td', { className: 'dmr-mono' }, m.costIn + ' / ' + m.costOut),
-                  h('td', null, (m.capabilities || []).map(c => h('span', { key: c, className: 'dmr-tag' }, c))),
+                    m.kind === 'openai' ? h('div', { className: 'dmr-dim' }, '密钥 ' + (m.apiKeyRef || '未设置') + '：' + (sec && sec.configured ? '已配置' : '未配置')) : null,
+                    fixed ? h('div', { className: 'dmr-bad' }, '配置有误：内置模型不能使用 dsh-multi-router 作为 provider，请改成 OpenAI 兼容官方接口') : null),
                   h('td', null, hh
-                    ? h('span', { className: hh.ok ? 'dmr-ok' : 'dmr-bad', title: hh.error || hh.sample || '' }, hh.ok ? ('✓ ' + hh.latencyMs + 'ms') : '✗ 失败')
+                    ? h('span', { className: hh.ok ? 'dmr-ok' : 'dmr-bad', title: hh.error || hh.sample || '' }, hh.ok ? ('✓ 实测 ' + hh.latencyMs + 'ms') : '✗ 失败')
                     : h('span', { className: 'dmr-dim' }, '未测试')),
                   h('td', null, h('div', { className: 'dmr-actions' },
                     h(Btn, { onClick: () => test(m.id), disabled: Boolean(busy), title: '发送一条最小请求验证可调用性' }, '测试'),
@@ -524,25 +591,26 @@ select.dmr-input{min-height:28px}
           h('div', { className: 'dmr-grid-2' },
             h(Field, { label: '模型 id' }, h(TextInput, { value: form.id, disabled: !form._isNew, onChange: v => set('id', v), placeholder: '例如 qwen-4.0-max' })),
             h(Field, { label: '显示名称' }, h(TextInput, { value: form.name, onChange: v => set('name', v) })),
-            h(Field, { label: '类型' }, h(Select, { value: form.kind, onChange: v => set('kind', v), options: KIND_OPTIONS })),
+            h(Field, { label: '类型', hint: KIND_HINTS[form.kind] }, h(Select, { value: form.kind, onChange: v => set('kind', v), options: KIND_OPTIONS })),
             form.kind === 'builtin' ? h(Field, { label: 'Provider（DSH 路由名）' }, h(TextInput, { value: form.provider, onChange: v => set('provider', v), placeholder: 'deepseek-official' })) : null,
             form.kind === 'builtin' ? h(Field, { label: '上游模型 id' }, h(TextInput, { value: form.model, onChange: v => set('model', v), placeholder: 'deepseek-flash' })) : null,
             form.kind === 'openai' ? h(Field, { label: '上游模型 id' }, h(TextInput, { value: form.upstreamModel, onChange: v => set('upstreamModel', v), placeholder: 'qwen4-max' })) : null,
             form.kind === 'openai' ? h(Field, { label: 'Base URL' }, h(TextInput, { value: form.baseUrl, onChange: v => set('baseUrl', v), placeholder: 'https://…/compatible-mode/v1' })) : null,
             form.kind === 'openai' ? h(Field, { label: '密钥引用名（apiKeyRef）' }, h(TextInput, { value: form.apiKeyRef, onChange: v => set('apiKeyRef', v), placeholder: 'DASHSCOPE_API_KEY' })) : null,
             form.kind === 'openai' ? h(Field, { label: '密钥值（可选；留空则保持原值）' }, h(TextInput, { type: 'password', value: form.apiKeyValue, onChange: v => set('apiKeyValue', v), placeholder: secrets[form.apiKeyRef] && secrets[form.apiKeyRef].configured ? '已配置，留空不变' : '写入 credentials' })) : null),
-          h('div', { className: 'dmr-grid' },
-            h(Field, { label: '质量分 0-100' }, h(NumInput, { value: form.quality, onChange: v => set('quality', String(v)), min: 0, max: 100 })),
-            h(Field, { label: '延迟 ms' }, h(NumInput, { value: form.latencyMs, onChange: v => set('latencyMs', String(v)), min: 0 })),
-            h(Field, { label: '上下文窗口' }, h(NumInput, { value: form.contextWindow, onChange: v => set('contextWindow', String(v)), min: 1 })),
-            h(Field, { label: '最大输出 tokens' }, h(NumInput, { value: form.maxOutput, onChange: v => set('maxOutput', String(v)), min: 1 })),
-            h(Field, { label: '成本 输入 ¥/1M' }, h(NumInput, { value: form.costIn, onChange: v => set('costIn', String(v)), min: 0, step: 0.1 })),
-            h(Field, { label: '成本 输出 ¥/1M' }, h(NumInput, { value: form.costOut, onChange: v => set('costOut', String(v)), min: 0, step: 0.1 }))),
-          h('div', { className: 'dmr-grid-2' },
-            h(Field, { label: '能力标签（逗号分隔）', hint: 'coding/ppt/data/summary/writing/reasoning/vision/speed/tools/long-context 等，专项加分按标签计算' }, h(TextInput, { value: form.capabilities, onChange: v => set('capabilities', v) })),
-            h(Field, { label: '思考档位 efforts（逗号分隔，可空）' }, h(TextInput, { value: form.efforts, onChange: v => set('efforts', v), placeholder: 'low, high, max' })),
-            h(Field, { label: '默认思考档位' }, h(TextInput, { value: form.defaultEffort, onChange: v => set('defaultEffort', v) })),
-            h(Field, { label: '备注' }, h(TextInput, { value: form.notes, onChange: v => set('notes', v) }))),
+          h(Fold, { title: '高级：评分、成本与能力标签', open: false },
+            h('div', { className: 'dmr-grid' },
+              h(Field, { label: '质量分 0-100' }, h(NumInput, { value: form.quality, onChange: v => set('quality', String(v)), min: 0, max: 100 })),
+              h(Field, { label: '评分基线延迟 ms（仅参与打分，不是实测值）' }, h(NumInput, { value: form.latencyMs, onChange: v => set('latencyMs', String(v)), min: 0 })),
+              h(Field, { label: '上下文窗口' }, h(NumInput, { value: form.contextWindow, onChange: v => set('contextWindow', String(v)), min: 1 })),
+              h(Field, { label: '最大输出 tokens' }, h(NumInput, { value: form.maxOutput, onChange: v => set('maxOutput', String(v)), min: 1 })),
+              h(Field, { label: '成本 输入 ¥/1M' }, h(NumInput, { value: form.costIn, onChange: v => set('costIn', String(v)), min: 0, step: 0.1 })),
+              h(Field, { label: '成本 输出 ¥/1M' }, h(NumInput, { value: form.costOut, onChange: v => set('costOut', String(v)), min: 0, step: 0.1 }))),
+            h('div', { className: 'dmr-grid-2' },
+              h(Field, { label: '能力标签（逗号分隔）', hint: 'coding/ppt/data/summary/writing/reasoning/vision/speed/tools/long-context 等，专项加分按标签计算' }, h(TextInput, { value: form.capabilities, onChange: v => set('capabilities', v) })),
+              h(Field, { label: '思考档位 efforts（逗号分隔，可空）' }, h(TextInput, { value: form.efforts, onChange: v => set('efforts', v), placeholder: 'low, high, max' })),
+              h(Field, { label: '默认思考档位' }, h(TextInput, { value: form.defaultEffort, onChange: v => set('defaultEffort', v) })),
+              h(Field, { label: '备注' }, h(TextInput, { value: form.notes, onChange: v => set('notes', v) })))),
           h('div', { className: 'dmr-toolbar' },
             h(Chk, { checked: form.enabled, onChange: v => set('enabled', v) }, '启用该模型'),
             form.kind === 'openai' ? h(Chk, { checked: form.passthroughReasoning, onChange: v => set('passthroughReasoning', v) }, '回传 reasoning_content（DeepSeek thinking 多轮工具调用需要）') : null),
@@ -1384,6 +1452,30 @@ select.dmr-input{min-height:28px}
       return h('div', { className: 'dmr-stack' }, cards);
     }
 
+    /* ------------------------------------------------ Simplified top-level tabs */
+    function ModelsKeysTab(props) {
+      return h('div', { className: 'dmr-stack' },
+        h(SecretManager, props),
+        h(ModelsTab, props));
+    }
+    function RoutingTab(props) {
+      return h('div', { className: 'dmr-stack' },
+        h(RulesTab, props),
+        h(Fold, { title: '任务链排序（高级）', open: false }, h(ChainsTab, props)),
+        h(Fold, { title: '权重与评分（高级）', open: false }, h(WeightsTab, props)));
+    }
+    function AgentsTab(props) {
+      return h('div', { className: 'dmr-stack' },
+        h(PoliciesTab, props),
+        h(Fold, { title: 'Agent 覆盖（高级）', open: false }, h(OverridesTab, props)),
+        h(Fold, { title: '子智能体编排（高级）', open: false }, h(OrchestrationTab, props)));
+    }
+    function MonitorHubTab(props) {
+      return h('div', { className: 'dmr-stack' },
+        h(MonitorTab, props),
+        h(Fold, { title: '协同与容错（高级）', open: false }, h(CollabTab, props)));
+    }
+
     /* ------------------------------------------------ Panel root */
     function MultiRouterPanel() {
       const [data, setData] = useState(null);
@@ -1429,20 +1521,12 @@ select.dmr-input{min-height:28px}
           error ? h('div', { className: 'dmr-banner dmr-banner-error' }, '读取状态失败：' + error + ' ', h(Btn, { onClick: load }, '重试'))
             : h('div', { className: 'dmr-dim' }, '正在读取路由状态…'));
       }
-      const tabs = [
-        ['models', '模型管理'], ['weights', '权重与评分'], ['chains', '任务链排序'], ['policies', '子智能体策略'], ['overrides', 'Agent 覆盖'],
-        ['rules', '路由规则'], ['collab', '协同与容错'], ['monitor', '监控与日志'], ['orchestration', '子智能体编排'],
-      ];
+      const tabs = PANEL_TABS;
       const bodies = {
-        models: h(ModelsTab, { data, post, busy, reload: load }),
-        weights: h(WeightsTab, { data, post, busy }),
-        chains: h(ChainsTab, { data, post, busy }),
-        policies: h(PoliciesTab, { data, post, busy }),
-        overrides: h(OverridesTab, { data, post, busy }),
-        rules: h(RulesTab, { data, post, busy }),
-        collab: h(CollabTab, { data, post, busy }),
-        monitor: h(MonitorTab, { data, post, busy }),
-        orchestration: h(OrchestrationTab, { data, post, busy }),
+        models: h(ModelsKeysTab, { data, post, busy, reload: load }),
+        routing: h(RoutingTab, { data, post, busy }),
+        agents: h(AgentsTab, { data, post, busy }),
+        monitor: h(MonitorHubTab, { data, post, busy }),
       };
       return h('div', { className: 'dmr-page' }, h('style', null, CSS),
         h('div', { className: 'dmr-head' },
@@ -1487,7 +1571,8 @@ select.dmr-input{min-height:28px}
 
     exports.MultiRouterPanel = MultiRouterPanel;
     exports.PluginConfigPage = PluginConfigPage;
-    exports.__tabs = { ModelsTab, WeightsTab, ChainsTab, PoliciesTab, OverridesTab, RulesTab, CollabTab, MonitorTab, OrchestrationTab };
+    exports.__tabs = { ModelsTab, WeightsTab, ChainsTab, PoliciesTab, OverridesTab, RulesTab, CollabTab, MonitorTab, OrchestrationTab, SecretManager, ModelsKeysTab, RoutingTab, AgentsTab, MonitorHubTab };
+    exports.__panelTabs = PANEL_TABS;
     exports.apply = apply;
     exports.inject = inject;
     return module.exports;

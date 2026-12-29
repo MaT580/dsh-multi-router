@@ -117,6 +117,20 @@ test('all client tabs render with a realistic state snapshot', () => {
   // Events in rendered trees reference real handlers (buttons in the Models tab).
   const modelsTree = exports.__tabs.ModelsTab({ data: state, post, busy: '' })
   assert.ok(JSON.stringify(modelsTree).includes('qwen-4.0-max'))
+  // Top-level navigation is condensed to four primary tabs.
+  assert.equal(JSON.stringify(exports.__panelTabs), JSON.stringify([
+    ['models', '模型与密钥'], ['routing', '路由策略'], ['agents', '子智能体'], ['monitor', '运行监控'],
+  ]))
+  // The central key manager sits inside the first tab and lists each apiKeyRef once.
+  const keysTree = exports.__tabs.SecretManager({ data: state, post, busy: '' })
+  const keysJson = JSON.stringify(keysTree)
+  assert.ok(keysJson.includes('API 密钥（改一次，主智能体与子智能体全部生效）'))
+  assert.ok(keysJson.includes('DASHSCOPE_API_KEY'))
+  assert.ok(keysJson.includes('更换密钥'))
+  // Advanced sections stay reachable, but folded.
+  assert.ok(JSON.stringify(exports.__tabs.RoutingTab({ data: state, post, busy: '' })).includes('任务链排序（高级）'))
+  assert.ok(JSON.stringify(exports.__tabs.AgentsTab({ data: state, post, busy: '' })).includes('子智能体编排（高级）'))
+  assert.ok(JSON.stringify(exports.__tabs.MonitorHubTab({ data: state, post, busy: '' })).includes('协同与容错（高级）'))
 })
 
 test('sub-agent policies tab and policy-backed override render saved strategies', () => {
