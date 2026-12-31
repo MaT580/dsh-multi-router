@@ -28,7 +28,7 @@ try:  # Windows consoles may default to GBK/cp936.
 except Exception:  # pragma: no cover - non-standard streams
     pass
 
-VERSION = "0.5.0"
+VERSION = "0.5.11"
 TASK_CLASSES = ("short", "reasoning", "frontend", "retrieval")
 WEIGHT_KEYS = ("quality", "latency", "cost")
 DEFAULT_CONFIG_NAME = "router.config.json"

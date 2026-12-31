@@ -72,6 +72,9 @@ test('package metadata carries localized plugin titles and icon for the DSH Plug
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
   assert.match(pkg.version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/)
   assert.equal(PLUGIN_VERSION, pkg.version, 'runtime version must stay in sync with package.json')
+  const routerPy = fs.readFileSync(path.join(root, 'skills', 'dsh-multi-router', 'scripts', 'router.py'), 'utf8')
+  const routerVersion = /^VERSION = "([^"]+)"/m.exec(routerPy)?.[1]
+  assert.equal(routerVersion, pkg.version, 'skill router.py version must stay in sync with package.json')
   assert.equal(pkg.icon, 'icon.svg')
   assert.equal(pkg.exports['./locale/*.json'], './locale/*.json')
   assert.ok(pkg.files.includes('locale') && pkg.files.includes('icon.svg'))
